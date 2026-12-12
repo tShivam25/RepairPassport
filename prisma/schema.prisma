@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  OWNER
+  REPAIRER
+}
+
+enum ProductCategory {
+  PHONE
+  LAPTOP
+  TABLET
+  REFRIGERATOR
+  AIR_CONDITIONER
+  WASHING_MACHINE
+  TELEVISION
+  OTHER
+}
+
+enum RepairStatus {
+  OWNER_REPORTED
+  DOCUMENT_SUPPORTED
+  REPAIRER_CONFIRMED
+}
+
+enum StorageProvider {
+  DATABASE
+  SUPABASE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(OWNER)
+  businessName String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  products         Product[]
+  confirmedRepairs RepairEntry[] @relation("ConfirmedByRepairer")
+
+  @@map("users")
+}
+
+model Product {
+  id           String          @id @default(cuid())
+  ownerId      String
+  category     ProductCategory
+  brand        String
+  model        String
+  nickname     String?
+  serialNumber String?
+  purchaseDate DateTime?
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  owner      User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  repairs    RepairEntry[]
+  shareLinks ShareLink[]
+
+  @@index([ownerId])
+  @@map("products")
+}
+
+model RepairEntry {
+  id               String       @id @default(cuid())
+  productId        String
+  repairDate       DateTime
+  problem          String
+  workPerformed    String
+  partsReplaced    String?
+  technicianOrShop String?
+  cost             Decimal?     @db.Decimal(10, 2)
+  currency         String       @default("USD")
+  status           RepairStatus @default(OWNER_REPORTED)
+  confirmedById    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  product     Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  confirmedBy User?            @relation("ConfirmedByRepairer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  documents   RepairDocument[]
+
+  @@index([productId, repairDate])
+  @@map("repair_entries")
+}
+
+model RepairDocument {
+  id              String          @id @default(cuid())
+  repairEntryId   String
+  fileName        String
+  mimeType        String
+  sizeBytes       Int
+  storageProvider StorageProvider @default(DATABASE)
+  storagePath     String?
+  fileData        Bytes?
+  uploadedAt      DateTime        @default(now())
+
+  repairEntry RepairEntry @relation(fields: [repairEntryId], references: [id], onDelete: Cascade)
+
+  @@index([repairEntryId])
+  @@map("repair_documents")
+}
+
+model ShareLink {
+  id               String    @id @default(cuid())
+  productId        String
+  token            String    @unique
+  isActive         Boolean   @default(true)
+  showCost         Boolean   @default(false)
+  showShopName     Boolean   @default(true)
+  showDocuments    Boolean   @default(true)
+  showSerialNumber Boolean   @default(false)
+  showNotes        Boolean   @default(false)
+  expiresAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([token])
+  @@map("share_links")
+}
